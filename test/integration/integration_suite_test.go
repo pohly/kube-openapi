@@ -66,32 +66,42 @@ var (
 	}
 )
 
+// it mirrors the previous usage of ginkgo.It by logging the string and then
+// executing the callback. It does *not* use a sub-test because the individual
+// steps below sometimes depend on the previous one and thus can only be
+// executed together.
+func it(tb testing.TB, step string, cb func()) {
+	tb.Helper()
+	tb.Log(step)
+	cb()
+}
+
+// describe is just another name for it.
+var describe = it
+
 func generatedFile(filename string) string { return filepath.Join(tempDir, filename) }
 func testdataFile(filename string) string  { return filepath.Join(testdataDir, filename) }
 
-func TestGenerators(t *testing.T) {
-	RegisterFailHandler(Fail)
-	RunSpecs(t, "Integration Test Suite")
-}
+func before(t *testing.T) {
+	g := NewWithT(t)
 
-var _ = BeforeSuite(func() {
 	// Explicitly manage working directory
 	abs, err := filepath.Abs("")
-	Expect(err).ShouldNot(HaveOccurred())
+	g.Expect(err).ShouldNot(HaveOccurred())
 	workingDirectory = abs
 
 	// Create a temporary directory for generated swagger files.
 	tempDir, terr = os.MkdirTemp("./", "openapi")
-	Expect(terr).ShouldNot(HaveOccurred())
+	g.Expect(terr).ShouldNot(HaveOccurred())
 
 	// Build the OpenAPI code generator.
-	By("building openapi-gen")
+	t.Log("building openapi-gen")
 	binaryPath, berr := gexec.Build("../../cmd/openapi-gen/openapi-gen.go")
-	Expect(berr).ShouldNot(HaveOccurred())
+	g.Expect(berr).ShouldNot(HaveOccurred())
 	openAPIGenPath = binaryPath
 
 	// Run the OpenAPI code generator.
-	By("running openapi-gen")
+	t.Log("running openapi-gen")
 	args := append([]string{
 		"--output-dir", tempDir,
 		"--output-pkg", outputPkg,
@@ -102,13 +112,13 @@ var _ = BeforeSuite(func() {
 	command := exec.Command(openAPIGenPath, args...)
 	command.Dir = workingDirectory
 	session, err := gexec.Start(command, GinkgoWriter, GinkgoWriter)
-	Expect(err).ShouldNot(HaveOccurred())
-	Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
+	g.Expect(err).ShouldNot(HaveOccurred())
+	g.Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
 
 	// Run the OpenAPI code generator with --output-model-name-file
-	Expect(terr).ShouldNot(HaveOccurred())
+	g.Expect(terr).ShouldNot(HaveOccurred())
 
-	By("'namedmodels' running openapi-gen")
+	t.Log("'namedmodels' running openapi-gen")
 	args = append([]string{
 		"--output-dir", tempDir + "/namedmodels",
 		"--output-pkg", outputPkg + "/namedmodels",
@@ -119,60 +129,66 @@ var _ = BeforeSuite(func() {
 	command = exec.Command(openAPIGenPath, args...)
 	command.Dir = workingDirectory
 	session, err = gexec.Start(command, GinkgoWriter, GinkgoWriter)
-	Expect(err).ShouldNot(HaveOccurred())
-	Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
+	g.Expect(err).ShouldNot(HaveOccurred())
+	g.Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
 
-	By("writing swagger v2.0")
+	t.Log("writing swagger v2.0")
 	// Create the OpenAPI swagger builder.
 	binaryPath, berr = gexec.Build("./builder/main.go")
-	Expect(berr).ShouldNot(HaveOccurred())
+	g.Expect(berr).ShouldNot(HaveOccurred())
 
 	// Execute the builder, generating an OpenAPI swagger file with definitions.
 	gs := generatedFile(generatedSwaggerFileName)
-	By("writing swagger to " + gs)
+	t.Log("writing swagger to " + gs)
 	command = exec.Command(binaryPath, gs)
 	command.Dir = workingDirectory
 	session, err = gexec.Start(command, GinkgoWriter, GinkgoWriter)
-	Expect(err).ShouldNot(HaveOccurred())
-	Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
+	g.Expect(err).ShouldNot(HaveOccurred())
+	g.Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
 
-	By("writing OpenAPI v3.0")
+	t.Log("writing OpenAPI v3.0")
 	// Create the OpenAPI swagger builder.
 	binaryPath, berr = gexec.Build("./builder3/main.go")
-	Expect(berr).ShouldNot(HaveOccurred())
+	g.Expect(berr).ShouldNot(HaveOccurred())
 
 	// Execute the builder, generating an OpenAPI swagger file with definitions.
 	gov3 := generatedFile(generatedOpenAPIv3FileName)
-	By("writing swagger to " + gov3)
+	t.Log("writing swagger to " + gov3)
 	command = exec.Command(binaryPath, gov3)
 	command.Dir = workingDirectory
 	session, err = gexec.Start(command, GinkgoWriter, GinkgoWriter)
-	Expect(err).ShouldNot(HaveOccurred())
-	Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
+	g.Expect(err).ShouldNot(HaveOccurred())
+	g.Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
 
-	By("'namedmodels' writing OpenAPI v3.0")
+	t.Log("'namedmodels' writing OpenAPI v3.0")
 	// Create the OpenAPI swagger builder.
 	binaryPath, berr = gexec.Build("./builder3/main.go")
-	Expect(berr).ShouldNot(HaveOccurred())
+	g.Expect(berr).ShouldNot(HaveOccurred())
 
 	// Execute the builder, generating an OpenAPI swagger file with definitions.
 	gov3 = generatedFile("namedmodels/" + generatedOpenAPIv3FileName)
-	By("'namedmodels'  writing swagger to " + gov3)
+	t.Log("'namedmodels'  writing swagger to " + gov3)
 	command = exec.Command(binaryPath, gov3)
 	command.Dir = workingDirectory
 	session, err = gexec.Start(command, GinkgoWriter, GinkgoWriter)
-	Expect(err).ShouldNot(HaveOccurred())
-	Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
-})
+	g.Expect(err).ShouldNot(HaveOccurred())
+	g.Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
+}
 
-var _ = AfterSuite(func() {
+func after() {
 	os.RemoveAll(tempDir)
 	gexec.CleanupBuildArtifacts()
-})
+}
 
-var _ = Describe("Open API Definitions Generation", func() {
-	Describe("Validating generated code", func() {
-		It("Generated code should match golden files", func() {
+// Open API Definitions Generation
+func TestOpenAPIDefinitionsGeneration(t *testing.T) {
+	g := NewWithT(t)
+
+	before(t)
+	t.Cleanup(after)
+
+	describe(t, "Validating generated code", func() {
+		it(t, "Generated code should match golden files", func() {
 			// Diff the generated code against the golden code. Exit code should be zero.
 			command := exec.Command(
 				"diff", "-u",
@@ -181,10 +197,10 @@ var _ = Describe("Open API Definitions Generation", func() {
 			)
 			command.Dir = workingDirectory
 			session, err := gexec.Start(command, GinkgoWriter, GinkgoWriter)
-			Expect(err).ShouldNot(HaveOccurred())
-			Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
+			g.Expect(err).ShouldNot(HaveOccurred())
+			g.Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
 		})
-		It("'namedmodels' Generated code should match golden files", func() {
+		it(t, "'namedmodels' Generated code should match golden files", func() {
 			// Diff the generated code against the golden code. Exit code should be zero.
 			command := exec.Command(
 				"diff", "-u",
@@ -193,13 +209,13 @@ var _ = Describe("Open API Definitions Generation", func() {
 			)
 			command.Dir = workingDirectory
 			session, err := gexec.Start(command, GinkgoWriter, GinkgoWriter)
-			Expect(err).ShouldNot(HaveOccurred())
-			Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
+			g.Expect(err).ShouldNot(HaveOccurred())
+			g.Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
 		})
 	})
 
-	Describe("Validating OpenAPI V2 Definition Generation", func() {
-		It("Generated OpenAPI swagger definitions should match golden files", func() {
+	describe(t, "Validating OpenAPI V2 Definition Generation", func() {
+		it(t, "Generated OpenAPI swagger definitions should match golden files", func() {
 			// Diff the generated swagger against the golden swagger. Exit code should be zero.
 			command := exec.Command(
 				"diff", "-u",
@@ -208,13 +224,13 @@ var _ = Describe("Open API Definitions Generation", func() {
 			)
 			command.Dir = workingDirectory
 			session, err := gexec.Start(command, GinkgoWriter, GinkgoWriter)
-			Expect(err).ShouldNot(HaveOccurred())
-			Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
+			g.Expect(err).ShouldNot(HaveOccurred())
+			g.Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
 		})
 	})
 
-	Describe("Validating OpenAPI V3 Definition Generation", func() {
-		It("Generated OpenAPI swagger definitions should match golden files", func() {
+	describe(t, "Validating OpenAPI V3 Definition Generation", func() {
+		it(t, "Generated OpenAPI swagger definitions should match golden files", func() {
 			// Diff the generated swagger against the golden swagger. Exit code should be zero.
 			command := exec.Command(
 				"diff", "-u",
@@ -223,13 +239,13 @@ var _ = Describe("Open API Definitions Generation", func() {
 			)
 			command.Dir = workingDirectory
 			session, err := gexec.Start(command, GinkgoWriter, GinkgoWriter)
-			Expect(err).ShouldNot(HaveOccurred())
-			Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
+			g.Expect(err).ShouldNot(HaveOccurred())
+			g.Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
 		})
 	})
 
-	Describe("Validating API Rule Violation Reporting", func() {
-		It("Generated API rule violations should match golden report files", func() {
+	describe(t, "Validating API Rule Violation Reporting", func() {
+		it(t, "Generated API rule violations should match golden report files", func() {
 			// Diff the generated report against the golden report. Exit code should be zero.
 			command := exec.Command(
 				"diff", "-u",
@@ -238,8 +254,8 @@ var _ = Describe("Open API Definitions Generation", func() {
 			)
 			command.Dir = workingDirectory
 			session, err := gexec.Start(command, GinkgoWriter, GinkgoWriter)
-			Expect(err).ShouldNot(HaveOccurred())
-			Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
+			g.Expect(err).ShouldNot(HaveOccurred())
+			g.Eventually(session, timeoutSeconds).Should(gexec.Exit(0))
 		})
 	})
-})
+}
